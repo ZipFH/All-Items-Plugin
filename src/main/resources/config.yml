@@ -1,0 +1,50 @@
+# AllItemsChallenge for Paper 26.3
+# Collect every obtainable item, one target at a time, in a random order.
+
+# Language file from plugins/AllItemsChallenge/lang/ (en, de, or your own copy).
+language: en
+
+# shared     = the whole server works on one target item together.
+# individual = every player has their own queue, progress and boss bar.
+# Changing the mode with /allitems mode resets progress.
+mode: shared
+
+# Remove one of the target item from the player's inventory when it counts.
+consume-item: false
+
+# How often (in ticks, 20 = 1 second) inventories are checked and the HUD is refreshed.
+check-interval-ticks: 10
+
+timer:
+  # Pause the timer automatically while no players are online.
+  pause-when-empty: true
+  # Show the timer in the action bar.
+  action-bar: true
+
+bossbar:
+  enabled: true
+  # PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE
+  color: GREEN
+  # PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20
+  overlay: PROGRESS
+
+# Number of upcoming items shown by /allitems next.
+queue-preview: 5
+
+# Announce every collected item to the whole server (individual mode only; shared always announces).
+broadcast-individual: true
+
+sounds:
+  # Any sound key, e.g. minecraft:entity.player.levelup. Leave empty to disable.
+  collect: minecraft:entity.player.levelup
+  skip: minecraft:block.note_block.bass
+  complete: minecraft:ui.toast.challenge_complete
+
+items:
+  # Apply the built-in list of items that cannot be obtained in survival
+  # (spawn eggs, command blocks, bedrock, infested blocks, spawners, test blocks, ...).
+  use-default-exclusions: true
+  # Your own extra exclusions. Item keys or simple patterns with * (e.g. "*_banner_pattern").
+  excluded: []
+  # Items that should stay in the pool even if a default exclusion would remove them.
+  forced-include: []

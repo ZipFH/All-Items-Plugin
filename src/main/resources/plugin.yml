@@ -1,0 +1,19 @@
+name: AllItemsChallenge
+version: '${version}'
+main: io.github.allitems.AllItemsPlugin
+api-version: '26.3'
+description: Collect every obtainable item in Minecraft, one at a time.
+authors: [AllItemsChallenge]
+
+# Commands are registered in code through Paper's command API (JavaPlugin#registerCommand),
+# because YAML-declared Bukkit commands are obsolete as of Paper 26.3.
+
+permissions:
+  allitems.use:
+    description: View progress, the queue and the item lists.
+    default: true
+  allitems.admin:
+    description: Start, pause, resume, reset and skip the challenge, change the mode and reload.
+    default: op
+    children:
+      allitems.use: true
