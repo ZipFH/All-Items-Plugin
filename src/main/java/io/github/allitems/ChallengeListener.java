@@ -66,7 +66,7 @@ public final class ChallengeListener implements Listener {
         ChallengeManager manager = plugin.manager();
         if (manager.isStarted()) {
             Progress progress = manager.progressFor(event.getPlayer());
-            Material target = progress.current();
+            Target target = progress.current();
             if (target != null) {
                 plugin.messages().send(event.getPlayer(), "next-target", ChallengeManager.item(target));
             }

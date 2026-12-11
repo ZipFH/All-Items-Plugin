@@ -44,7 +44,19 @@ items:
   # Apply the built-in list of items that cannot be obtained in survival
   # (spawn eggs, command blocks, bedrock, infested blocks, spawners, test blocks, ...).
   use-default-exclusions: true
-  # Your own extra exclusions. Item keys or simple patterns with * (e.g. "*_banner_pattern").
+  # Count every variant of these items as its own item. The plain item is then no longer a target.
+  # Variant ids look like "potion/strong_swiftness", "tipped_arrow/long_poison", "goat_horn/ponder_goat_horn",
+  # "enchanted_book/sharpness" (any level counts), "suspicious_stew/wither", "ominous_bottle/3".
+  # Music discs and banner patterns are already separate items.
+  variants:
+    potions: true          # potion, splash potion and lingering potion of every type
+    tipped-arrows: true
+    goat-horns: true
+    enchanted-books: true
+    suspicious-stews: true
+    ominous-bottles: true
+  # Your own extra exclusions. Item keys, variant ids or simple patterns with *
+  # (e.g. "*_banner_pattern", "tipped_arrow/*", "*/mundane").
   excluded: []
   # Items that should stay in the pool even if a default exclusion would remove them.
   forced-include: []

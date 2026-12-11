@@ -8,6 +8,7 @@ The feature set follows the popular All Items plugins for 1.19 to 26.2 (AllItems
 
 - **Item list read from the server at startup.** New 26.3 items are included automatically. Items locked behind a disabled experimental datapack are left out.
 - **Unobtainable items filtered out:** spawn eggs, infested blocks, command and structure blocks, bedrock, spawners, trial spawners, vaults, test blocks and similar. You can add your own exclusions with `*` patterns, or force items back in.
+- **Item variants count separately:** every potion, splash potion, lingering potion and tipped arrow type, every goat horn, every enchanted book enchantment, every suspicious stew effect and every ominous bottle level is its own item. Each group can be switched off under `items.variants` in `config.yml`.
 - **Two modes:**
   - `shared`: the whole server works on one target together.
   - `individual`: every player has their own queue and boss bar, and the same seed gives everyone the same order.

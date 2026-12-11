@@ -3,7 +3,6 @@ package io.github.allitems;
 import io.papermc.paper.command.brigadier.BasicCommand;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -142,11 +141,11 @@ public final class AllItemsCommand implements BasicCommand {
                 Placeholder.component("status", messages.get(statusKey)),
                 Placeholder.unparsed("mode", manager.mode().id())));
         sender.sendMessage(messages.get("info-progress",
-                Placeholder.unparsed("done", String.valueOf(progress.collectedCount())),
+                Placeholder.unparsed("done", String.valueOf(progress.finishedCount())),
                 Placeholder.unparsed("total", String.valueOf(progress.total())),
                 Placeholder.unparsed("percent", ChallengeManager.percent(progress)),
                 Placeholder.unparsed("skipped", String.valueOf(progress.skipped().size()))));
-        Material current = progress.current();
+        Target current = progress.current();
         if (current != null) {
             sender.sendMessage(messages.get("info-target", ChallengeManager.item(current)));
         }
@@ -162,14 +161,14 @@ public final class AllItemsCommand implements BasicCommand {
             return;
         }
         int count = Math.max(1, plugin.getConfig().getInt("queue-preview", 5));
-        List<Material> upcoming = progress.upcoming(count);
+        List<Target> upcoming = progress.upcoming(count);
         if (upcoming.isEmpty()) {
             messages.send(sender, "queue-empty");
             return;
         }
         sender.sendMessage(messages.prefixed("queue-header", Placeholder.unparsed("count", String.valueOf(upcoming.size()))));
         int position = 1;
-        for (Material material : upcoming) {
+        for (Target material : upcoming) {
             sender.sendMessage(messages.get("queue-entry",
                     Placeholder.unparsed("position", String.valueOf(position++)),
                     ChallengeManager.item(material)));

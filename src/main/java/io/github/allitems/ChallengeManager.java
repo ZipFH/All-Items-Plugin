@@ -9,13 +9,13 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 
 import java.io.File;
 import java.io.IOException;
@@ -65,7 +65,8 @@ public final class ChallengeManager {
     private final Messages messages;
     private final File dataFile;
 
-    private List<Material> pool = List.of();
+    private List<Target> pool = List.of();
+    private Map<String, Target> byId = Map.of();
     private Mode mode = Mode.SHARED;
     private long seed;
     private boolean started;
@@ -90,7 +91,10 @@ public final class ChallengeManager {
 
     public void rebuildPool() {
         World main = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().getFirst();
-        pool = ItemPool.build(plugin.getConfig(), main);
+        pool = ItemPool.build(plugin.getConfig(), main, messages);
+        Map<String, Target> ids = new HashMap<>();
+        pool.forEach(t -> ids.put(t.id(), t));
+        byId = ids;
         if (shared != null) {
             shared.normalize(pool, seed);
         }
@@ -205,7 +209,7 @@ public final class ChallengeManager {
             broadcast("next-target", item(shared.current()));
         } else if (mode == Mode.INDIVIDUAL) {
             for (Player player : Bukkit.getOnlinePlayers()) {
-                Material target = progressFor(player).current();
+                Target target = progressFor(player).current();
                 if (target != null) {
                     messages.send(player, "next-target", item(target));
                 }
@@ -275,7 +279,7 @@ public final class ChallengeManager {
         if (progress == null || progress.isComplete()) {
             return false;
         }
-        Material skippedItem = progress.current();
+        Target skippedItem = progress.current();
         progress.skip(elapsedMs);
         dirty = true;
         Audience audience = audienceFor(owner);
@@ -315,10 +319,12 @@ public final class ChallengeManager {
         }
         if (mode == Mode.SHARED) {
             for (int i = 0; i < MAX_COLLECTS_PER_CHECK && !shared.isComplete(); i++) {
-                Material target = shared.current();
+                Target target = shared.current();
                 Player finder = null;
+                int slot = -1;
                 for (Player player : Bukkit.getOnlinePlayers()) {
-                    if (player.getInventory().contains(target)) {
+                    slot = findSlot(player, target);
+                    if (slot >= 0) {
                         finder = player;
                         break;
                     }
@@ -326,25 +332,42 @@ public final class ChallengeManager {
                 if (finder == null) {
                     break;
                 }
-                collect(shared, finder, target);
+                collect(shared, finder, target, slot);
             }
         } else {
             for (Player player : Bukkit.getOnlinePlayers()) {
                 Progress progress = progressFor(player);
                 for (int i = 0; i < MAX_COLLECTS_PER_CHECK && !progress.isComplete(); i++) {
-                    Material target = progress.current();
-                    if (!player.getInventory().contains(target)) {
+                    Target target = progress.current();
+                    int slot = findSlot(player, target);
+                    if (slot < 0) {
                         break;
                     }
-                    collect(progress, player, target);
+                    collect(progress, player, target, slot);
                 }
             }
         }
     }
 
-    private void collect(Progress progress, Player player, Material material) {
+    /** The inventory slot (including armor and offhand) holding a stack that counts for the target, or -1. */
+    private static int findSlot(Player player, Target target) {
+        ItemStack[] contents = player.getInventory().getContents();
+        for (int i = 0; i < contents.length; i++) {
+            if (target.matches(contents[i])) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void collect(Progress progress, Player player, Target material, int slot) {
         if (plugin.getConfig().getBoolean("consume-item", false)) {
-            player.getInventory().removeItem(ItemStack.of(material, 1));
+            PlayerInventory inventory = player.getInventory();
+            ItemStack stack = inventory.getItem(slot);
+            if (stack != null) {
+                stack.setAmount(stack.getAmount() - 1);
+                inventory.setItem(slot, stack.getAmount() > 0 ? stack : null);
+            }
         }
         progress.collect(material, player.getName(), elapsedMs);
         dirty = true;
@@ -352,7 +375,7 @@ public final class ChallengeManager {
         TagResolver[] tags = {
                 Placeholder.unparsed("player", player.getName()),
                 item(material),
-                Placeholder.unparsed("done", String.valueOf(progress.collectedCount())),
+                Placeholder.unparsed("done", String.valueOf(progress.finishedCount())),
                 Placeholder.unparsed("total", String.valueOf(progress.total()))
         };
         if (mode == Mode.SHARED) {
@@ -437,7 +460,7 @@ public final class ChallengeManager {
         String key = running ? "bossbar" : "bossbar-paused";
         bar.name(messages.get(key,
                 itemPlain(progress.current()),
-                Placeholder.unparsed("done", String.valueOf(progress.collectedCount())),
+                Placeholder.unparsed("done", String.valueOf(progress.finishedCount())),
                 Placeholder.unparsed("total", String.valueOf(progress.total())),
                 Placeholder.unparsed("percent", percent(progress))));
         bar.progress(fraction);
@@ -499,21 +522,17 @@ public final class ChallengeManager {
         if (progress.total() == 0) {
             return "100";
         }
-        return String.format(Locale.ROOT, "%.1f", progress.collectedCount() * 100.0 / progress.total());
+        return String.format(Locale.ROOT, "%.1f", progress.finishedCount() * 100.0 / progress.total());
     }
 
     /** Item name with hover tooltip, for chat. */
-    public static TagResolver item(Material material) {
-        return Placeholder.component("item", itemName(material).hoverEvent(ItemStack.of(material)));
+    public static TagResolver item(Target target) {
+        return Placeholder.component("item", target.name().hoverEvent(target.icon()));
     }
 
     /** Item name without hover, for boss bars and titles. */
-    public static TagResolver itemPlain(Material material) {
-        return Placeholder.component("item", itemName(material));
-    }
-
-    public static Component itemName(Material material) {
-        return Component.translatable(material.translationKey());
+    public static TagResolver itemPlain(Target target) {
+        return Placeholder.component("item", target.name());
     }
 
     public static String formatTime(long ms) {
@@ -544,7 +563,7 @@ public final class ChallengeManager {
         Mode savedMode = Mode.parse(data.getString("mode"));
 
         ConfigurationSection sharedSection = data.getConfigurationSection("shared");
-        shared = sharedSection != null ? Progress.load(sharedSection) : Progress.create(pool, seed);
+        shared = sharedSection != null ? Progress.load(sharedSection, byId::get) : Progress.create(pool, seed);
         shared.normalize(pool, seed);
 
         ConfigurationSection players = data.getConfigurationSection("players");
@@ -559,7 +578,7 @@ public final class ChallengeManager {
                     names.put(uuid, section.getString("name", id));
                     ConfigurationSection progressSection = section.getConfigurationSection("progress");
                     if (progressSection != null) {
-                        Progress progress = Progress.load(progressSection);
+                        Progress progress = Progress.load(progressSection, byId::get);
                         progress.normalize(pool, seed);
                         individual.put(uuid, progress);
                     }
@@ -615,7 +634,7 @@ public final class ChallengeManager {
         }
     }
 
-    public List<Material> pool() {
+    public List<Target> pool() {
         return new ArrayList<>(pool);
     }
 }

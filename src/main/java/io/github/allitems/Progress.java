@@ -1,6 +1,5 @@
 package io.github.allitems;
 
-import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
@@ -10,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.Random;
 import java.util.Set;
 
@@ -22,20 +22,20 @@ public final class Progress {
     public record Entry(String player, long challengeTimeMs, long epochMs) {
     }
 
-    private final List<Material> order = new ArrayList<>();
-    private final Map<Material, Entry> collected = new LinkedHashMap<>();
-    private final List<Material> skipped = new ArrayList<>();
+    private final List<Target> order = new ArrayList<>();
+    private final Map<Target, Entry> collected = new LinkedHashMap<>();
+    private final List<Target> skipped = new ArrayList<>();
     private int index;
     private long completedAtMs = -1;
 
-    public static Progress create(List<Material> pool, long seed) {
+    public static Progress create(List<Target> pool, long seed) {
         Progress progress = new Progress();
         progress.order.addAll(pool);
         Collections.shuffle(progress.order, new Random(seed));
         return progress;
     }
 
-    public Material current() {
+    public Target current() {
         return index < order.size() ? order.get(index) : null;
     }
 
@@ -55,11 +55,11 @@ public final class Progress {
         return Math.min(index, order.size());
     }
 
-    public List<Material> skipped() {
+    public List<Target> skipped() {
         return Collections.unmodifiableList(skipped);
     }
 
-    public Map<Material, Entry> collected() {
+    public Map<Target, Entry> collected() {
         return Collections.unmodifiableMap(collected);
     }
 
@@ -68,31 +68,31 @@ public final class Progress {
     }
 
     /** Items not collected yet: the current target and the rest of the queue, then skipped items. */
-    public List<Material> remaining() {
-        List<Material> out = new ArrayList<>(order.subList(Math.min(index, order.size()), order.size()));
+    public List<Target> remaining() {
+        List<Target> out = new ArrayList<>(order.subList(Math.min(index, order.size()), order.size()));
         out.addAll(skipped);
         return out;
     }
 
-    public List<Material> upcoming(int count) {
+    public List<Target> upcoming(int count) {
         int from = Math.min(index + 1, order.size());
         int to = Math.min(from + Math.max(0, count), order.size());
         return new ArrayList<>(order.subList(from, to));
     }
 
-    public int queuePosition(Material material) {
-        int pos = order.indexOf(material);
+    public int queuePosition(Target target) {
+        int pos = order.indexOf(target);
         return pos < index ? -1 : pos - index + 1;
     }
 
-    public void collect(Material material, String player, long challengeTimeMs) {
-        collected.put(material, new Entry(player, challengeTimeMs, System.currentTimeMillis()));
+    public void collect(Target target, String player, long challengeTimeMs) {
+        collected.put(target, new Entry(player, challengeTimeMs, System.currentTimeMillis()));
         index++;
         markCompleteIfDone(challengeTimeMs);
     }
 
     public void skip(long challengeTimeMs) {
-        Material current = current();
+        Target current = current();
         if (current == null) {
             return;
         }
@@ -112,36 +112,49 @@ public final class Progress {
      * items no longer in the pool are dropped, and new items (for example after a Minecraft update)
      * are shuffled into the part of the queue that is still ahead.
      */
-    public void normalize(List<Material> pool, long seed) {
-        Set<Material> poolSet = new HashSet<>(pool);
+    public void normalize(List<Target> pool, long seed) {
+        Map<Target, Target> fresh = new LinkedHashMap<>();
+        pool.forEach(t -> fresh.put(t, t));
+        Set<Target> poolSet = fresh.keySet();
         int cut = Math.min(index, order.size());
 
-        List<Material> head = new ArrayList<>();
-        for (Material material : order.subList(0, cut)) {
-            if (poolSet.contains(material)) {
-                head.add(material);
+        List<Target> head = new ArrayList<>();
+        for (Target target : order.subList(0, cut)) {
+            if (poolSet.contains(target)) {
+                head.add(target);
             }
         }
-        collected.keySet().retainAll(poolSet);
-        skipped.retainAll(poolSet);
+        // swap in the current pool's instances, so names follow a language reload
+        Map<Target, Entry> keptCollected = new LinkedHashMap<>();
+        collected.forEach((t, e) -> {
+            if (fresh.containsKey(t)) {
+                keptCollected.put(fresh.get(t), e);
+            }
+        });
+        collected.clear();
+        collected.putAll(keptCollected);
+        List<Target> keptSkipped = skipped.stream().filter(fresh::containsKey).map(fresh::get).toList();
+        skipped.clear();
+        skipped.addAll(keptSkipped);
+        head.replaceAll(fresh::get);
 
-        Set<Material> seen = new HashSet<>(head);
-        List<Material> tail = new ArrayList<>();
-        for (Material material : order.subList(cut, order.size())) {
-            if (poolSet.contains(material) && seen.add(material)) {
-                tail.add(material);
+        Set<Target> seen = new HashSet<>(head);
+        List<Target> tail = new ArrayList<>();
+        for (Target target : order.subList(cut, order.size())) {
+            if (poolSet.contains(target) && seen.add(target)) {
+                tail.add(fresh.get(target));
             }
         }
-        List<Material> added = new ArrayList<>();
-        for (Material material : pool) {
-            if (seen.add(material)) {
-                added.add(material);
+        List<Target> added = new ArrayList<>();
+        for (Target target : pool) {
+            if (seen.add(target)) {
+                added.add(target);
             }
         }
         Random random = new Random(seed ^ (31L * pool.size()));
         Collections.shuffle(added, random);
-        for (Material material : added) {
-            tail.add(random.nextInt(tail.size() + 1), material);
+        for (Target target : added) {
+            tail.add(random.nextInt(tail.size() + 1), target);
         }
 
         order.clear();
@@ -154,44 +167,48 @@ public final class Progress {
     }
 
     public void save(ConfigurationSection section) {
-        section.set("order", order.stream().map(m -> m.getKey().getKey()).toList());
+        section.set("order", order.stream().map(Target::id).toList());
         section.set("index", index);
-        section.set("skipped", skipped.stream().map(m -> m.getKey().getKey()).toList());
+        section.set("skipped", skipped.stream().map(Target::id).toList());
         section.set("completed-at", completedAtMs);
         ConfigurationSection col = section.createSection("collected");
-        for (Map.Entry<Material, Entry> e : collected.entrySet()) {
-            ConfigurationSection item = col.createSection(e.getKey().getKey().getKey());
+        for (Map.Entry<Target, Entry> e : collected.entrySet()) {
+            ConfigurationSection item = col.createSection(e.getKey().id());
             item.set("player", e.getValue().player());
             item.set("time", e.getValue().challengeTimeMs());
             item.set("at", e.getValue().epochMs());
         }
     }
 
-    public static Progress load(ConfigurationSection section) {
+    /** Loads a saved queue. Ids the lookup does not know are dropped. */
+    public static Progress load(ConfigurationSection section, Function<String, Target> lookup) {
         Progress progress = new Progress();
-        Set<Material> unique = new LinkedHashSet<>();
-        for (String key : section.getStringList("order")) {
-            Material material = Material.matchMaterial(key);
-            if (material != null) {
-                unique.add(material);
+        Set<Target> unique = new LinkedHashSet<>();
+        List<String> saved = section.getStringList("order");
+        int savedIndex = Math.max(0, section.getInt("index"));
+        int index = 0;
+        for (int i = 0; i < saved.size(); i++) {
+            Target target = lookup.apply(saved.get(i));
+            if (target != null && unique.add(target) && i < savedIndex) {
+                index++; // keep the index on the same item when unknown ids are dropped
             }
         }
         progress.order.addAll(unique);
-        progress.index = Math.max(0, Math.min(section.getInt("index"), progress.order.size()));
+        progress.index = index;
         for (String key : section.getStringList("skipped")) {
-            Material material = Material.matchMaterial(key);
-            if (material != null && !progress.skipped.contains(material)) {
-                progress.skipped.add(material);
+            Target target = lookup.apply(key);
+            if (target != null && !progress.skipped.contains(target)) {
+                progress.skipped.add(target);
             }
         }
         progress.completedAtMs = section.getLong("completed-at", -1);
         ConfigurationSection col = section.getConfigurationSection("collected");
         if (col != null) {
             for (String key : col.getKeys(false)) {
-                Material material = Material.matchMaterial(key);
+                Target target = lookup.apply(key);
                 ConfigurationSection item = col.getConfigurationSection(key);
-                if (material != null && item != null) {
-                    progress.collected.put(material, new Entry(
+                if (target != null && item != null) {
+                    progress.collected.put(target, new Entry(
                             item.getString("player", "?"), item.getLong("time"), item.getLong("at")));
                 }
             }

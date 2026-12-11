@@ -59,6 +59,10 @@ gui-lore-current: "<gold>Aktuelles Ziel"
 gui-lore-position: "<gray>Position in der Warteschlange: <white>#<position></white>"
 gui-lore-skipped: "<gold>Übersprungen"
 
+# Added to potion and tipped arrow names for the stronger and longer versions.
+variant-strong: " II"
+variant-long: " (lang)"
+
 help:
   - "<gray>--- <white>/allitems</white> ---"
   - "<white>/allitems info</white> <dark_gray>-</dark_gray> <gray>Fortschritt und aktuelles Item"

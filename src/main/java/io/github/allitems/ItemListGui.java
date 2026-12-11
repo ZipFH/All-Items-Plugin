@@ -90,9 +90,9 @@ public final class ItemListGui implements InventoryHolder {
 
     private List<ItemStack> remainingEntries() {
         List<ItemStack> out = new ArrayList<>();
-        Material current = progress.current();
-        List<Material> skipped = progress.skipped();
-        for (Material material : progress.remaining()) {
+        Target current = progress.current();
+        List<Target> skipped = progress.skipped();
+        for (Target material : progress.remaining()) {
             List<Component> lore = new ArrayList<>();
             if (material == current) {
                 lore.add(messages.get("gui-lore-current"));
@@ -108,10 +108,10 @@ public final class ItemListGui implements InventoryHolder {
     }
 
     private List<ItemStack> collectedEntries() {
-        List<Map.Entry<Material, Progress.Entry>> list = new ArrayList<>(progress.collected().entrySet());
+        List<Map.Entry<Target, Progress.Entry>> list = new ArrayList<>(progress.collected().entrySet());
         List<ItemStack> out = new ArrayList<>(list.size());
         for (int i = list.size() - 1; i >= 0; i--) { // newest first
-            Map.Entry<Material, Progress.Entry> e = list.get(i);
+            Map.Entry<Target, Progress.Entry> e = list.get(i);
             out.add(icon(e.getKey(), List.of(
                     messages.get("gui-lore-collected-by", Placeholder.unparsed("player", e.getValue().player())),
                     messages.get("gui-lore-collected-at",
@@ -120,9 +120,12 @@ public final class ItemListGui implements InventoryHolder {
         return out;
     }
 
-    private static ItemStack icon(Material material, List<Component> lore) {
-        ItemStack stack = ItemStack.of(material);
-        stack.editMeta(meta -> meta.lore(lore.stream().map(ItemListGui::noItalic).toList()));
+    private static ItemStack icon(Target target, List<Component> lore) {
+        ItemStack stack = target.icon();
+        stack.editMeta(meta -> {
+            meta.displayName(noItalic(target.name()));
+            meta.lore(lore.stream().map(ItemListGui::noItalic).toList());
+        });
         return stack;
     }
 
