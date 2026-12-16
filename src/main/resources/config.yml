@@ -27,6 +27,9 @@ bossbar:
   color: GREEN
   # PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20
   overlay: PROGRESS
+  # Show a picture of the current item in front of its name. Players need Minecraft 1.21.9 or newer.
+  # Items the game draws in 3D (chests, beds, banners, heads, shulker boxes, shield, trident) have no picture.
+  icon: true
 
 # Number of upcoming items shown by /allitems next.
 queue-preview: 5

@@ -18,24 +18,27 @@ public final class Target {
     private final ItemStack icon;
     private final Component name;
     private final Predicate<ItemStack> matcher;
+    private final Component sprite;
 
-    private Target(String id, Material material, ItemStack icon, Component name, Predicate<ItemStack> matcher) {
+    private Target(String id, Material material, ItemStack icon, Component name, Predicate<ItemStack> matcher,
+                   Component sprite) {
         this.id = id;
         this.material = material;
         this.icon = icon;
         this.name = name;
         this.matcher = matcher;
+        this.sprite = sprite;
     }
 
     /** A plain item: any stack of this type counts. */
-    public static Target plain(Material material) {
-        return new Target(material.getKey().getKey(), material, ItemStack.of(material),
-                Component.translatable(material.translationKey()), stack -> true);
+    public static Target plain(Material material, Component name, Component sprite) {
+        return new Target(material.getKey().getKey(), material, ItemStack.of(material), name, stack -> true, sprite);
     }
 
     /** A variant: only stacks of this type that pass the matcher count. */
-    public static Target variant(String id, ItemStack icon, Component name, Predicate<ItemStack> matcher) {
-        return new Target(id, icon.getType(), icon, name, matcher);
+    public static Target variant(String id, ItemStack icon, Component name, Predicate<ItemStack> matcher,
+                                 Component sprite) {
+        return new Target(id, icon.getType(), icon, name, matcher, sprite);
     }
 
     public String id() {
@@ -44,6 +47,11 @@ public final class Target {
 
     public Component name() {
         return name;
+    }
+
+    /** The item's texture as an inline text image, or {@link Component#empty()} if there is none. */
+    public Component sprite() {
+        return sprite;
     }
 
     /** A fresh copy of the display item. */

@@ -458,11 +458,16 @@ public final class ChallengeManager {
         int total = Math.max(1, progress.total());
         float fraction = Math.max(0f, Math.min(1f, progress.finishedCount() / (float) total));
         String key = running ? "bossbar" : "bossbar-paused";
-        bar.name(messages.get(key,
+        Component name = messages.get(key,
                 itemPlain(progress.current()),
                 Placeholder.unparsed("done", String.valueOf(progress.finishedCount())),
                 Placeholder.unparsed("total", String.valueOf(progress.total())),
-                Placeholder.unparsed("percent", percent(progress))));
+                Placeholder.unparsed("percent", percent(progress)));
+        Component sprite = progress.current().sprite();
+        if (plugin.getConfig().getBoolean("bossbar.icon", true) && !sprite.equals(Component.empty())) {
+            name = sprite.append(Component.space()).append(name);
+        }
+        bar.name(name);
         bar.progress(fraction);
     }
 

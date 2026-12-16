@@ -1,10 +1,14 @@
 package io.github.allitems;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.JukeboxPlayable;
 import io.papermc.paper.potion.SuspiciousEffectEntry;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import io.papermc.paper.world.flag.FeatureDependant;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.object.ObjectContents;
 import org.bukkit.Keyed;
 import org.bukkit.Material;
 import org.bukkit.MusicInstrument;
@@ -23,11 +27,18 @@ import org.bukkit.inventory.meta.SuspiciousStewMeta;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -67,6 +78,12 @@ public final class ItemPool {
     /** Ominous bottles drop with amplifier 0 to 4 (Bad Omen I to V). */
     private static final int OMINOUS_LEVELS = 5;
     private static final String[] ROMAN = {"I", "II", "III", "IV", "V"};
+
+    /** Banner patterns whose plain item name is already complete (no ".new" translation). */
+    private static final Set<String> FULL_NAME_PATTERNS = Set.of("bordure_indented_banner_pattern", "field_masoned_banner_pattern");
+
+    /** item key -> "atlas sprite", generated from the client jar by tools/generate_sprites.py */
+    private static Map<String, String> sprites;
 
     private ItemPool() {
     }
@@ -120,7 +137,7 @@ public final class ItemPool {
             if (type == null || (mainWorld != null && !mainWorld.isEnabled(type))) {
                 continue; // needs an experimental datapack that is not enabled
             }
-            pool.add(Target.plain(material));
+            pool.add(Target.plain(material, plainName(material), sprite(material)));
         }
         for (Target variant : variants) {
             if (!pool.contains(variant)) {
@@ -151,7 +168,8 @@ public final class ItemPool {
                 name = name.append(messages.get("variant-long"));
             }
             out.add(Target.variant(base + "/" + key, icon, name,
-                    stack -> stack.getItemMeta() instanceof PotionMeta meta && meta.getBasePotionType() == type));
+                    stack -> stack.getItemMeta() instanceof PotionMeta meta && meta.getBasePotionType() == type,
+                    sprite(item)));
         }
     }
 
@@ -162,7 +180,8 @@ public final class ItemPool {
             Component name = Component.translatable(Material.GOAT_HORN.translationKey())
                     .append(Component.text(" (")).append(instrument.description()).append(Component.text(")"));
             out.add(Target.variant("goat_horn/" + id(instrument), icon, name,
-                    stack -> stack.getItemMeta() instanceof MusicInstrumentMeta meta && instrument.equals(meta.getInstrument())));
+                    stack -> stack.getItemMeta() instanceof MusicInstrumentMeta meta && instrument.equals(meta.getInstrument()),
+                    sprite(Material.GOAT_HORN)));
         }
     }
 
@@ -176,7 +195,8 @@ public final class ItemPool {
                     .append(Component.text(")"));
             // any level of the enchantment counts
             out.add(Target.variant("enchanted_book/" + id(enchantment), icon, name,
-                    stack -> stack.getItemMeta() instanceof EnchantmentStorageMeta meta && meta.hasStoredEnchant(enchantment)));
+                    stack -> stack.getItemMeta() instanceof EnchantmentStorageMeta meta && meta.hasStoredEnchant(enchantment),
+                    sprite(Material.ENCHANTED_BOOK)));
         }
     }
 
@@ -193,7 +213,8 @@ public final class ItemPool {
                     .append(Component.text(" (")).append(Component.translatable(type.translationKey()))
                     .append(Component.text(")"));
             out.add(Target.variant("suspicious_stew/" + key, icon, name,
-                    stack -> stack.getItemMeta() instanceof SuspiciousStewMeta meta && meta.hasCustomEffect(type)));
+                    stack -> stack.getItemMeta() instanceof SuspiciousStewMeta meta && meta.hasCustomEffect(type),
+                    sprite(Material.SUSPICIOUS_STEW)));
         }
     }
 
@@ -206,8 +227,71 @@ public final class ItemPool {
                     .append(Component.text(" " + ROMAN[amplifier]));
             out.add(Target.variant("ominous_bottle/" + (amplifier + 1), icon, name,
                     stack -> stack.getItemMeta() instanceof OminousBottleMeta meta
-                            && (meta.hasAmplifier() ? meta.getAmplifier() : 0) == amplifier));
+                            && (meta.hasAmplifier() ? meta.getAmplifier() : 0) == amplifier,
+                    sprite(Material.OMINOUS_BOTTLE)));
         }
+    }
+
+    // ------------------------------------------------------------------ names and pictures
+
+    /**
+     * The item name, completed for items that share one generic name in the game:
+     * every music disc is "Music Disc", every armor trim "Smithing Template", most patterns "Banner Pattern".
+     */
+    static Component plainName(Material material) {
+        String key = material.getKey().getKey();
+        Component base = Component.translatable(material.translationKey());
+        ItemType type = material.asItemType();
+        if (type != null && type.hasDefaultData(DataComponentTypes.JUKEBOX_PLAYABLE)) {
+            JukeboxPlayable playable = type.getDefaultData(DataComponentTypes.JUKEBOX_PLAYABLE);
+            if (playable != null) {
+                return withDetail(base, playable.jukeboxSong().getDescription());
+            }
+        }
+        if (key.endsWith("_banner_pattern") && !FULL_NAME_PATTERNS.contains(key)) {
+            return Component.translatable(material.translationKey() + ".new"); // "Flower Charge Banner Pattern"
+        }
+        if (key.endsWith("_armor_trim_smithing_template")) {
+            String trim = key.substring(0, key.length() - "_armor_trim_smithing_template".length());
+            return withDetail(base, Component.translatable("trim_pattern.minecraft." + trim));
+        }
+        if (key.endsWith("_upgrade_smithing_template")) {
+            String upgrade = key.substring(0, key.length() - "_smithing_template".length());
+            return withDetail(base, Component.translatable("upgrade.minecraft." + upgrade));
+        }
+        return base;
+    }
+
+    private static Component withDetail(Component base, Component detail) {
+        return base.append(Component.text(" (")).append(detail).append(Component.text(")"));
+    }
+
+    /** The item's texture as an inline image (shown by 1.21.9+ clients), or empty if it has none. */
+    static Component sprite(Material material) {
+        String entry = sprites().get(material.getKey().getKey());
+        if (entry == null) {
+            return Component.empty();
+        }
+        String[] parts = entry.split(" ", 2);
+        return Component.object(ObjectContents.sprite(Key.key(Key.MINECRAFT_NAMESPACE, parts[0]),
+                Key.key(Key.MINECRAFT_NAMESPACE, parts[1])));
+    }
+
+    private static synchronized Map<String, String> sprites() {
+        if (sprites == null) {
+            Properties properties = new Properties();
+            try (InputStream in = ItemPool.class.getResourceAsStream("/sprites.properties")) {
+                if (in != null) {
+                    properties.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+                }
+            } catch (IOException ignored) {
+                // no pictures then
+            }
+            Map<String, String> map = new HashMap<>();
+            properties.forEach((k, v) -> map.put(k.toString(), v.toString()));
+            sprites = map;
+        }
+        return sprites;
     }
 
     private static <T extends Keyed> List<T> registry(RegistryKey<T> key) {
